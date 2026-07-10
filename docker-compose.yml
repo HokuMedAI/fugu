@@ -45,11 +45,6 @@ services:
       - DISCORD_HOME_CHANNEL=${DISCORD_HOME_CHANNEL:-}
     volumes:
       - fugu-data:/opt/data
-      # s6 cont-init hooks (idempotent, never fail boot; re-applied each boot since
-      # they patch image code, not the volume). LINE only — the discord ones
-      # (40/41) lost their anchor on 0.18.2 and need rewriting.
-      - ./init/10-line-fugu-gate.sh:/etc/cont-init.d/10-line-fugu-gate:ro    # LINE group "@ふぐ" mention gate
-      - ./init/30-line-table-strip.sh:/etc/cont-init.d/30-line-table-strip:ro # LINE markdown-table flattener
     restart: always
 
 volumes:
