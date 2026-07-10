@@ -17,8 +17,11 @@ services:
     container_name: fugu
     command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]
     ports:
-      - "9001:9119"
-      - "127.0.0.1:9000:8646"
+      # dashboard (9119) → host 9000 → fugu.prism-hu.org
+      - "9000:9119"
+      # LINE webhook (8646) → host 9001 (loopback; fronted by cloudflared) →
+      # fugu-gateway.prism-hu.org。LINE_PUBLIC_URL もこのドメインに合わせる。
+      - "127.0.0.1:9001:8646"
     environment:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}

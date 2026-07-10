@@ -30,7 +30,7 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
 
 ## Web UI（dashboard）
 
-コンテナ常駐プロセスは **dashboard**（コンテナ内 `:9119` → ホスト `:9001`）。config / セッション / 埋め込みチャットを持つ Web UI。
+コンテナ常駐プロセスは **dashboard**（コンテナ内 `:9119` → ホスト `:9000` → `fugu.prism-hu.org`）。config / セッション / 埋め込みチャットを持つ Web UI。
 **HTTP Basic 認証（フォームログイン）で保護**しており、未認証は `/login` へリダイレクト・API は 401。
 
 - 認証プラグイン `basic` を `config.yaml` の `plugins.enabled` で有効化（dashboard は
@@ -41,7 +41,7 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
 
 ```bash
 docker compose up -d fugu          # 起動（初回 pull）
-# ブラウザで http://<HOST>:9001 → ログイン（.env の USERNAME / PASSWORD）
+# ブラウザで http://<HOST>:9000（or https://fugu.prism-hu.org）→ ログイン（.env の USERNAME / PASSWORD）
 docker compose logs -f fugu
 ```
 
@@ -71,8 +71,8 @@ docker exec fugu hermes status                                # 状態 / モデ�
 - **Discord** — `DISCORD_BOT_TOKEN` ほか。`DISCORD_ALLOWED_USERS` が空なら全員許可。
   home チャンネル（`DISCORD_HOME_CHANNEL`）は free-response（メンション不要）、他チャンネルは
   メンション or bot へのリプライで反応。
-- **LINE** — `LINE_*`。webhook はコンテナ内 `:8646/line/webhook`（ホストは `127.0.0.1:9000` にマップ。cloudflared 経由で
-  `https://hermes-gateway.prism-hu.org` に公開）。グループの発言は **「ふぐ」を含むテキストのみ**
+- **LINE** — `LINE_*`。webhook はコンテナ内 `:8646/line/webhook`（ホストは `127.0.0.1:9001` にマップ。
+  cloudflared 経由で **`https://fugu-gateway.prism-hu.org`** に公開＝`LINE_PUBLIC_URL`）。グループの発言は **「ふぐ」を含むテキストのみ**
   反応（下記 fugu-gate）。DM は常時反応。
 
 **スキル**（`skills/` に reference 実装。`fugu-data` volume の
