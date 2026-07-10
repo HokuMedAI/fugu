@@ -10,7 +10,7 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
 
 - バックエンドは**ローカルの Qwen3.5-122B vLLM に直結**（`vllm-qwen35:8000`、API キー不要）。
   検証済み: `Model: qwen` / `Provider: Custom endpoint`。
-- メモリ／スキル／セッションは named volume `hermes-data`（実体は `chat_hermes-data`）に永続化。
+- メモリ／スキル／セッションは named volume `fugu-data`（実体は `chat_hermes-data`）に永続化。
   `config.yaml` は `/opt/data/config.yaml` に **rw** マウント（Hermes が自己管理。repo 側は
   seed/example 扱い）。
 - モデル切替や LiteLLM 経由（`qwen3.5-122b-custom`、要 `LITELLM_MASTER_KEY`）にする場合は
@@ -30,7 +30,7 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
 
 ## Web UI（dashboard）
 
-コンテナ常駐プロセスは **dashboard**（`:9119`）。config / セッション / 埋め込みチャットを持つ Web UI。
+コンテナ常駐プロセスは **dashboard**（コンテナ内 `:9119` → ホスト `:9001`）。config / セッション / 埋め込みチャットを持つ Web UI。
 **HTTP Basic 認証（フォームログイン）で保護**しており、未認証は `/login` へリダイレクト・API は 401。
 
 - 認証プラグイン `basic` を `config.yaml` の `plugins.enabled` で有効化（dashboard は
@@ -40,9 +40,9 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
   → **`.env` のプレースホルダを実値に必ず差し替えること**（`.env.example` 参照）。
 
 ```bash
-docker compose up -d hermes        # 起動（初回 pull）
-# ブラウザで http://<HOST>:9119 → ログイン（.env の USERNAME / PASSWORD）
-docker compose logs -f hermes
+docker compose up -d fugu          # 起動（初回 pull）
+# ブラウザで http://<HOST>:9001 → ログイン（.env の USERNAME / PASSWORD）
+docker compose logs -f fugu
 ```
 
 > ⚠️ `--insecure` は付けないこと（非ループバック bind を許可すると同時に**認証ゲートを無効化**し、
@@ -51,31 +51,31 @@ docker compose logs -f hermes
 ## CLI で使う
 
 ```bash
-docker exec -it hermes hermes chat                            # 対話
-docker exec hermes hermes -z "日本語で自己紹介して" --yolo --cli  # 一発実行（qwen）
-docker exec hermes hermes status                              # 状態 / モデル確認
+docker exec -it fugu hermes chat                              # 対話
+docker exec fugu hermes -z "日本語で自己紹介して" --yolo --cli    # 一発実行（qwen）
+docker exec fugu hermes status                                # 状態 / モデル確認
 ```
 
-設定変更後は `docker compose restart hermes` で反映。
+設定変更後は `docker compose restart fugu` で反映。
 
 > メッセージング（Telegram/Slack/...）から使いたい場合は別途 `gateway` を有効化し、資格情報を
-> `hermes-data` volume 内の `/opt/data/.env` に置く（repo には入れない）。
+> `fugu-data` volume 内の `/opt/data/.env` に置く（repo には入れない）。
 
 ## メッセージング & 投稿スキル
 
-プラットフォーム資格情報は `.env` → compose の `environment:` で hermes に注入する
-（`hermes-data` volume 内の `/opt/data/.env` ではなく repo の `.env` を正とする運用）。
+プラットフォーム資格情報は `.env` → compose の `environment:` で fugu に注入する
+（`fugu-data` volume 内の `/opt/data/.env` ではなく repo の `.env` を正とする運用）。
 
 **稼働中:**
 
 - **Discord** — `DISCORD_BOT_TOKEN` ほか。`DISCORD_ALLOWED_USERS` が空なら全員許可。
   home チャンネル（`DISCORD_HOME_CHANNEL`）は free-response（メンション不要）、他チャンネルは
   メンション or bot へのリプライで反応。
-- **LINE** — `LINE_*`。webhook は `:8646/line/webhook`（cloudflared 経由で
+- **LINE** — `LINE_*`。webhook はコンテナ内 `:8646/line/webhook`（ホストは `127.0.0.1:9000` にマップ。cloudflared 経由で
   `https://hermes-gateway.prism-hu.org` に公開）。グループの発言は **「ふぐ」を含むテキストのみ**
   反応（下記 fugu-gate）。DM は常時反応。
 
-**スキル**（`skills/` に reference 実装。`hermes-data` volume の
+**スキル**（`skills/` に reference 実装。`fugu-data` volume の
 `/opt/data/skills/...` に配置して `hermes skills list` で有効化）:
 
 | skill | 状態 | 内容 |
@@ -86,8 +86,7 @@ docker exec hermes hermes status                              # 状態 / モデ�
 | `ig-post`（reference） | ❌ 不可 | instagrapi（非公式・無料）。サーバー IP からの初回ログインで Instagram の challenge に阻まれる |
 
 > `x-post` / `ig-post` は**動かないが参考実装として repo に残置**（`skills/{x-post,ig-post}/`）。
-> live システム（volume のスキル・venv・秘密）からは撤去済み（`skills/{x-post,ig-post}/`）。
-> 再挑戦するなら residential
+> live システム（volume のスキル・venv・秘密）からは撤去済み。再挑戦するなら residential
 > proxy か、X は公式課金（xurl）が現実解。
 
 **cont-init フック**（`init/`、compose で `/etc/cont-init.d/` に `:ro` bind。

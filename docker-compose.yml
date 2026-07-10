@@ -1,6 +1,6 @@
 services:
-  # Hermes Agent (Nous Research) — self-hosted agent with persistent memory and
-  # learned skills, backed by the local Qwen3.5-122B vLLM service (direct, no API
+  # fugu — a Nous Research Hermes Agent: self-hosted agent with persistent memory
+  # and learned skills, backed by the local Qwen3.5-122B vLLM service (direct, no API
   # key). Serves the web dashboard (UI for config / sessions / embedded chat) on
   # :9119, protected by HTTP Basic auth (the dashboard refuses non-loopback binds
   # unless an auth provider is registered — the "basic" plugin is enabled inside
@@ -9,15 +9,16 @@ services:
   # chowns config.yaml to its own uid, so it is NOT bind-mounted from the repo —
   # see config.yaml.example for the seed). Reaches vLLM in-network as
   # vllm-qwen35:8000 (via the external chat_default network — see below). CLI use:
-  # `docker exec -it hermes hermes chat`.
-  hermes:
+  # `docker exec -it fugu hermes chat` (the container is `fugu`, the CLI binary is
+  # still `hermes`).
+  fugu:
     image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
     pull_policy: missing
-    container_name: hermes
+    container_name: fugu
     command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]
     ports:
-      - "9119:9119"
-      - "127.0.0.1:8646:8646"
+      - "9001:9119"
+      - "127.0.0.1:9000:8646"
     environment:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}
@@ -43,7 +44,7 @@ services:
       - LINE_ALLOWED_ROOMS=${LINE_ALLOWED_ROOMS:-}
       - LINE_HOME_CHANNEL=${LINE_HOME_CHANNEL:-}
     volumes:
-      - hermes-data:/opt/data
+      - fugu-data:/opt/data
       # s6 cont-init hook: re-applies the "@ふぐ" LINE group mention-gate on every
       # boot (the adapter it patches lives in the image, not the volume, so the
       # edit is lost on recreate). Idempotent + never fails boot. See the script.
@@ -66,8 +67,8 @@ volumes:
   # created by the original chat stack (project "chat"). Referenced as external so
   # splitting Hermes into its own compose project does NOT create a fresh empty
   # volume and lose that state. To start clean instead, drop `external`/`name` and
-  # let compose create a new hermes-data volume.
-  hermes-data:
+  # let compose create a new fugu-data volume.
+  fugu-data:
     external: true
     name: chat_hermes-data
 
