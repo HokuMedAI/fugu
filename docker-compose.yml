@@ -33,6 +33,10 @@ services:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}
       - HERMES_GID=${HERMES_GID:-10000}
+      # LiteLLM master key — referenced by config.yaml `custom_providers.litellm`
+      # (key_env: LITELLM_MASTER_KEY) to auth against the LiteLLM gateway. Empty is
+      # fine if you switch the backend to vLLM-direct (no key).
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
       - HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME in .env (see .env.example)}
       - HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?Set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env (see .env.example)}
       - HERMES_DASHBOARD_BASIC_AUTH_SECRET=${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?Set HERMES_DASHBOARD_BASIC_AUTH_SECRET in .env (see .env.example)}

@@ -5,20 +5,24 @@
 #   docker compose restart fugu
 # (memory / skills / sessions still live in the fugu-data volume, not here.)
 
-# Backend = chat スタックの LiteLLM gateway。base_url はホストの公開ポート
-# http://host.docker.internal:4000/v1 経由（in-network 名 litellm:4000 ではなく
-# host-gateway 経由。compose の extra_hosts で host.docker.internal を解決）。
-# default は litellm の model_name（qwen3.5-122b-custom / kimi-k2.6 /
-# claude-opus-4-6 / claude-sonnet-4-6 に切替可）。api_key は LITELLM_MASTER_KEY の
-# 実値を入れる —— このファイルは repo に入るので実値は書かない（live の config.yaml
-# にだけ置く）。vLLM 直結: base_url=http://vllm-qwen35:8000/v1 / default=qwen /
-# api_key=dummy。
+# Backend = chat スタックの LiteLLM gateway を「名前付き custom provider」として定義。
+# これで litellm が出す全モデルを1エンドポイントから使い、チャット中に
+#   /model custom:litellm:kimi-k2.6      （CLI: hermes --provider custom:litellm -m <model>）
+# のように切替できる。使えるモデル: qwen3.5-122b-custom / kimi-k2.6 /
+# claude-opus-4-6 / claude-sonnet-4-6（= litellm の model_name）。
+# 鍵は key_env で環境変数 LITELLM_MASTER_KEY を参照（compose 経由で注入・実値は repo に
+# 書かない）。base_url はホストの公開 :4000（compose の extra_hosts で host.docker.internal）。
+# vLLM 直結に戻すなら custom_providers を消し、model を
+#   default: qwen / provider: custom / base_url: http://vllm-qwen35:8000/v1 / api_key: dummy に。
 model:
   default: "qwen3.5-122b-custom"
-  provider: "custom"
-  base_url: "http://host.docker.internal:4000/v1"
-  api_key: "sk-REPLACE-with-LITELLM_MASTER_KEY"
+  provider: "custom:litellm"
   context_length: 262144
+custom_providers:
+  - name: litellm
+    base_url: "http://host.docker.internal:4000/v1"
+    key_env: LITELLM_MASTER_KEY
+    api_mode: chat_completions
 
 # Dashboard username/password auth plugin (creds come from .env via compose).
 # Required: the dashboard refuses non-loopback binds without an auth provider.

@@ -8,12 +8,17 @@
 vLLM / LiteLLM は chat スタック側の compose が起動する前提で、本 compose はその **network / volume を
 external 参照**して相乗りする（下記「chat スタックとの連携」）。
 
-- バックエンドは **chat スタックの LiteLLM gateway 経由**（`http://host.docker.internal:4000/v1`
-  ＝ホストの公開ポート :4000 に host-gateway 経由で到達。in-network 名 `litellm` に依存しない。
-  compose の `extra_hosts` で解決）。`api_key` に `LITELLM_MASTER_KEY` 必須。既定モデルは `qwen3.5-122b-custom`。
-  `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6` にも `default` 変更だけで切替可。
-  検証済み: `Model: qwen3.5-122b-custom` / `Provider: Custom endpoint`。
-  - vLLM 直結に戻すなら `base_url=http://vllm-qwen35:8000/v1` / `default=qwen` / `api_key=dummy`。
+- バックエンドは **chat スタックの LiteLLM gateway を名前付き custom provider（`custom:litellm`）
+  として定義**（`config.yaml` の `custom_providers`）。`http://host.docker.internal:4000/v1`
+  （ホストの公開 :4000、`extra_hosts` で host-gateway 解決、in-network 名 `litellm` に非依存）、
+  鍵は `key_env: LITELLM_MASTER_KEY`（compose 経由で注入・実値は repo に書かない）。
+  これで **litellm の全モデルを1エンドポイントで使い分け可能**（Hermes は複数モデル対応）:
+  - 既定モデル: `qwen3.5-122b-custom`（`model.default`）
+  - チャット中に切替: `/model custom:litellm:kimi-k2.6`（CLI: `hermes --provider custom:litellm -m <model>`）
+  - 使えるモデル: `qwen3.5-122b-custom` / `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6`
+  - `fallback_providers:` で多段フォールバックも設定可（`hermes fallback add`）。
+  - vLLM 直結に戻すなら `custom_providers` を消し `model` を `default: qwen` / `provider: custom` /
+    `base_url: http://vllm-qwen35:8000/v1` / `api_key: dummy` に。
 - メモリ／スキル／セッションは named volume `fugu-data`（実体は `chat_hermes-data`）に永続化。
   `config.yaml` は `/opt/data/config.yaml`（**live・Hermes が自己管理**）。repo の
   `config.yaml.example` は seed/参考で、起動中の fugu はそちらを読まない。
