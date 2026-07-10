@@ -1,105 +1,48 @@
 services:
-  # fugu — a Nous Research Hermes Agent: self-hosted agent with persistent memory
-  # and learned skills, backed by the local Qwen3.5-122B vLLM service (direct, no API
-  # key). Serves the web dashboard (UI for config / sessions / embedded chat) on
-  # :9119, protected by HTTP Basic auth (the dashboard refuses non-loopback binds
-  # unless an auth provider is registered — the "basic" plugin is enabled inside
-  # the config). Creds come from .env (NOT the config). config.yaml is a gitignored
-  # real file in the repo, bind-mounted over the volume copy (host-visible/editable,
-  # LITELLM_MASTER_KEY stays out of git — seed: config.yaml.example). memory / skills
-  # / sessions still live in the hermes-data volume. Backend = the chat stack's
-  # LiteLLM gateway, reached at http://host.docker.internal:4000/v1 (the host's
-  # published :4000 via host-gateway — NOT the in-network `litellm` name). CLI use:
-  # `docker exec -it fugu hermes chat` (the container is `fugu`, the CLI binary is
-  # still `hermes`).
+  # fugu — Nous Research Hermes Agent (v0.18.2, pinned by digest).
+  #
+  # Minimal by design: Docker only points the agent at the model API (the chat
+  # stack's LiteLLM, published on the host at :4000) via env. EVERYTHING else —
+  # persona, memory, skills, LINE/Discord messaging — is configured at runtime in
+  # the dashboard and persisted in the `fugu-data` volume, NOT managed from this
+  # repo. See memos/NOTES.md for the values needed to re-enable LINE/Discord and
+  # the multi-model (custom_providers) setup.
   fugu:
-    # Pinned to v0.18.2 by digest (reproducible; 0.16 系は custom:<name> multi-provider
-    # 非対応だった)。更新時は `docker pull nousresearch/hermes-agent:latest` →
-    # `docker inspect ... {{index .RepoDigests 0}}` で新 digest を取り、ここを差し替え。
     image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:794f7978bbce05b91d6204ba2dc6035a9d705083b42b33041eb167e775643ff0}
     pull_policy: missing
     container_name: fugu
-    command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]
+    # 0.18.2: the messaging gateway is a separate supervised process from the
+    # dashboard. `gateway run` starts the s6-supervised gateway; HERMES_DASHBOARD=1
+    # adds the dashboard in the same container. (`dashboard` alone => no gateway.)
+    command: ["gateway", "run"]
     ports:
-      # dashboard (9119) → host 9000 → fugu.prism-hu.org
-      - "9000:9119"
-      # LINE webhook (8646) → host 9001 (loopback; fronted by cloudflared) →
-      # fugu-gateway.prism-hu.org。LINE_PUBLIC_URL もこのドメインに合わせる。
-      - "127.0.0.1:9001:8646"
+      - "9000:9119"                 # dashboard    → fugu.prism-hu.org
+      - "127.0.0.1:9001:8646"       # LINE webhook → fugu-gateway.prism-hu.org
     extra_hosts:
-      # Reach the chat stack's LiteLLM via the host's published :4000 (host-gateway)
-      # rather than the in-network name — config.yaml points base_url at
-      # http://host.docker.internal:4000/v1, so fugu doesn't depend on resolving the
-      # `litellm` service name over the shared network.
+      # Reach the host-published LiteLLM (:4000) without depending on any shared
+      # docker network / service name.
       - "host.docker.internal:host-gateway"
     environment:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}
       - HERMES_GID=${HERMES_GID:-10000}
-      # LiteLLM master key — referenced by config.yaml `custom_providers.litellm`
-      # (key_env: LITELLM_MASTER_KEY) to auth against the LiteLLM gateway. Empty is
-      # fine if you switch the backend to vLLM-direct (no key).
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
+      # Run the supervised dashboard alongside the gateway (0.0.0.0:9119 default).
+      - HERMES_DASHBOARD=1
+      # Dashboard admin auth (the dashboard refuses a non-loopback bind without an
+      # auth provider). Replace the placeholders in .env (see .env.example).
       - HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME in .env (see .env.example)}
       - HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?Set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env (see .env.example)}
       - HERMES_DASHBOARD_BASIC_AUTH_SECRET=${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?Set HERMES_DASHBOARD_BASIC_AUTH_SECRET in .env (see .env.example)}
-      # Platform creds, injected from .env (NOT /opt/data/.env). Empty-defaulted so
-      # `compose up` still starts when a platform is left disabled in config.yaml;
-      # whether a platform is active is decided by platforms.*.enabled there.
-      - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:-}
-      - DISCORD_ALLOWED_USERS=${DISCORD_ALLOWED_USERS:-}
-      - DISCORD_HOME_CHANNEL=${DISCORD_HOME_CHANNEL:-}
-      - LINE_CHANNEL_SECRET=${LINE_CHANNEL_SECRET:-}
-      - LINE_CHANNEL_ACCESS_TOKEN=${LINE_CHANNEL_ACCESS_TOKEN:-}
-      - LINE_PUBLIC_URL=${LINE_PUBLIC_URL:-}
-      - LINE_ALLOW_ALL_USERS=${LINE_ALLOW_ALL_USERS:-}
-      # Per-source allowlists (only enforced when LINE_ALLOW_ALL_USERS is false).
-      # IDs: U=user, C=group, R=room. LINE_HOME_CHANNEL = default target for cron /
-      # notification delivery (set to a group ID to post there proactively).
-      - LINE_ALLOWED_USERS=${LINE_ALLOWED_USERS:-}
-      - LINE_ALLOWED_GROUPS=${LINE_ALLOWED_GROUPS:-}
-      - LINE_ALLOWED_ROOMS=${LINE_ALLOWED_ROOMS:-}
-      - LINE_HOME_CHANNEL=${LINE_HOME_CHANNEL:-}
+      # --- Model API endpoint: the ONLY model config Docker sets ---
+      # LiteLLM (OpenAI-compatible). The agent picks a model from here at runtime
+      # (dashboard / `hermes model`); nothing model-specific is baked into the repo.
+      - OPENAI_BASE_URL=http://host.docker.internal:4000/v1
+      - OPENAI_API_KEY=${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env (see .env.example)}
     volumes:
       - fugu-data:/opt/data
-      # Agent config (model backend / plugins / platforms). A gitignored real file
-      # in the repo, bind-mounted over the ACTIVE profile config (this agent runs
-      # under the `fugu` profile — `hermes config path` = /opt/data/profiles/fugu/
-      # config.yaml, NOT /opt/data/config.yaml). So it lives on the host
-      # (visible/editable) and LITELLM_MASTER_KEY stays out of git. Edit then
-      # `docker compose restart fugu`. Seed: config.yaml.example.
-      - ./config.yaml:/opt/data/profiles/fugu/config.yaml
-      # s6 cont-init hook: re-applies the "@ふぐ" LINE group mention-gate on every
-      # boot (the adapter it patches lives in the image, not the volume, so the
-      # edit is lost on recreate). Idempotent + never fails boot. See the script.
-      - ./init/10-line-fugu-gate.sh:/etc/cont-init.d/10-line-fugu-gate:ro
-      # s6 cont-init hook: re-applies the LINE Markdown-table flattener on every
-      # boot. The stripper it patches (strip_markdown_preserving_urls) lives in
-      # the image, so the edit is lost on recreate. Idempotent + never fails boot.
-      - ./init/30-line-table-strip.sh:/etc/cont-init.d/30-line-table-strip:ro
-      # s6 cont-init hook: opens the Discord user-allowlist gate for home/free
-      # channels (anyone, any message) and replies to the bot in any channel
-      # (anyone). The adapter it patches lives in the image, so re-apply at boot.
-      - ./init/40-discord-open-gate.sh:/etc/cont-init.d/40-discord-open-gate:ro
-      # s6 cont-init hook: makes a reply to the bot satisfy require_mention in
-      # non-free channels (so "reply to ふぐ" works anywhere, not just home).
-      - ./init/41-discord-reply-mention.sh:/etc/cont-init.d/41-discord-reply-mention:ro
     restart: always
 
 volumes:
-  # The Hermes state (config.yaml, memory, skills, sessions) lives in the volume
-  # created by the original chat stack (project "chat"). Referenced as external so
-  # splitting Hermes into its own compose project does NOT create a fresh empty
-  # volume and lose that state. To start clean instead, drop `external`/`name` and
-  # let compose create a new fugu-data volume.
+  # Fresh, self-owned state volume (was external chat_hermes-data; that old volume
+  # is preserved untouched — re-point here to restore the previous full state).
   fugu-data:
-    external: true
-    name: chat_hermes-data
-
-networks:
-  # Join the chat stack's network (project "chat") so `vllm-qwen35:8000` and
-  # `litellm:4000` still resolve in-network. The default network the hermes
-  # service attaches to is remapped to the existing external bridge.
-  default:
-    external: true
-    name: chat_default

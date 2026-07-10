@@ -1,61 +1,21 @@
-# Seed for the agent config. The REAL config is ./config.yaml (gitignored, holds
-# the LITELLM_MASTER_KEY), bind-mounted to /opt/data/config.yaml by docker-compose.
-# This .example only documents the settings we rely on; copy it to start fresh:
-#   cp config.yaml.example config.yaml    # then put the real LITELLM_MASTER_KEY in
-#   docker compose restart fugu
-# (memory / skills / sessions still live in the fugu-data volume, not here.)
-
-# Backend = chat スタックの LiteLLM gateway を「名前付き custom provider」として定義。
-# これで litellm が出す全モデルを1エンドポイントから使い、チャット中に
-#   /model custom:litellm:kimi-k2.6      （CLI: hermes --provider custom:litellm -m <model>）
-# のように切替できる。使えるモデル: qwen3.5-122b-custom / kimi-k2.6 /
-# claude-opus-4-6 / claude-sonnet-4-6（= litellm の model_name）。
-# 鍵は key_env で環境変数 LITELLM_MASTER_KEY を参照（compose 経由で注入・実値は repo に
-# 書かない）。base_url はホストの公開 :4000（compose の extra_hosts で host.docker.internal）。
-# vLLM 直結に戻すなら custom_providers を消し、model を
-#   default: qwen / provider: custom / base_url: http://vllm-qwen35:8000/v1 / api_key: dummy に。
+# Reference only. The REAL config is Hermes-managed inside the fugu-data volume at
+# /opt/data/config.yaml (`hermes config path`) — this repo does NOT bind-mount or
+# manage it. Docker only sets the model API endpoint via env (OPENAI_BASE_URL +
+# OPENAI_API_KEY, see docker-compose.yml).
+#
+# The only model config we set (once, on a fresh volume) is the provider + default
+# model, so the agent uses the LiteLLM endpoint (provider `openai-api` is the one
+# that actually sends OPENAI_API_KEY; `custom` does NOT):
+#
+#   docker exec fugu hermes config set model.provider openai-api
+#   docker exec fugu hermes config set model.default  qwen3.5-122b-custom
+#
+# i.e. the model block ends up as:
 model:
-  default: "qwen3.5-122b-custom"
-  provider: "custom:litellm"
-  context_length: 262144
-custom_providers:
-  - name: litellm
-    base_url: "http://host.docker.internal:4000/v1"
-    key_env: LITELLM_MASTER_KEY
-    api_mode: chat_completions
+  default: qwen3.5-122b-custom      # or kimi-k2.6 / claude-opus-4-6 / claude-sonnet-4-6
+  provider: openai-api              # uses OPENAI_BASE_URL + OPENAI_API_KEY from env
 
-# Dashboard username/password auth plugin (creds come from .env via compose).
-# Required: the dashboard refuses non-loopback binds without an auth provider.
-plugins:
-  enabled:
-    - basic
-    # pre_llm_call hook: auto-inject the sender's identity + persona notes every
-    # LINE/Discord turn (user plugin at /opt/data/plugins/persona-inject —
-    # HERMES_HOME=/opt/data, so user plugins live in $HERMES_HOME/plugins).
-    - persona-inject
-  # Bundled "platform" plugins auto-load regardless of `enabled`, so unused ones
-  # are silenced via `disabled` (matched by manifest name or path-derived key).
-  # raft-platform: we don't use raft.build; it otherwise warns "[raft] raft CLI
-  # not found in PATH" on every session since no `raft` CLI / RAFT_PROFILE is set.
-  disabled:
-    - raft-platform
-dashboard:
-  basic_auth: {}
-
-# Cron deliveries: drop the "Cronjob Response: …/To stop or manage…" header+footer
-# so scheduled posts (event reminders to Discord/LINE) arrive as clean body text.
-cron:
-  wrap_response: false
-
-# Messaging platforms shown/toggled in the dashboard. Their creds are injected as
-# env vars from the repo .env via docker-compose.yml (NOT /opt/data/.env):
-#   discord: DISCORD_BOT_TOKEN, DISCORD_ALLOWED_USERS, DISCORD_HOME_CHANNEL
-#   line:    LINE_CHANNEL_SECRET, LINE_CHANNEL_ACCESS_TOKEN, LINE_PUBLIC_URL,
-#            LINE_ALLOW_ALL_USERS
-# Disable a platform here if its creds are not set, to avoid the "adapter creation
-# failed" noise from an unconfigured platform.
-platforms:
-  discord:
-    enabled: true
-  line:
-    enabled: true
+# Switch models at runtime from the dashboard, or:
+#   hermes --provider openai-api -m <model>          (per-invocation)
+#   hermes config set model.default <model>          (persistent)
+# Available models = whatever the chat stack's LiteLLM serves (/v1/models).
