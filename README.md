@@ -8,8 +8,9 @@
 vLLM / LiteLLM は chat スタック側の compose が起動する前提で、本 compose はその **network / volume を
 external 参照**して相乗りする（下記「chat スタックとの連携」）。
 
-- バックエンドは **chat スタックの LiteLLM gateway 経由**（`http://litellm:4000/v1`、
-  `api_key` に `LITELLM_MASTER_KEY` 必須）。既定モデルは `qwen3.5-122b-custom`。
+- バックエンドは **chat スタックの LiteLLM gateway 経由**（`http://host.docker.internal:4000/v1`
+  ＝ホストの公開ポート :4000 に host-gateway 経由で到達。in-network 名 `litellm` に依存しない。
+  compose の `extra_hosts` で解決）。`api_key` に `LITELLM_MASTER_KEY` 必須。既定モデルは `qwen3.5-122b-custom`。
   `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6` にも `default` 変更だけで切替可。
   検証済み: `Model: qwen3.5-122b-custom` / `Provider: Custom endpoint`。
   - vLLM 直結に戻すなら `base_url=http://vllm-qwen35:8000/v1` / `default=qwen` / `api_key=dummy`。

@@ -8,8 +8,8 @@ services:
   # real file in the repo, bind-mounted over the volume copy (host-visible/editable,
   # LITELLM_MASTER_KEY stays out of git — seed: config.yaml.example). memory / skills
   # / sessions still live in the hermes-data volume. Backend = the chat stack's
-  # LiteLLM gateway (litellm:4000), reached via the external chat_default network —
-  # see below. CLI use:
+  # LiteLLM gateway, reached at http://host.docker.internal:4000/v1 (the host's
+  # published :4000 via host-gateway — NOT the in-network `litellm` name). CLI use:
   # `docker exec -it fugu hermes chat` (the container is `fugu`, the CLI binary is
   # still `hermes`).
   fugu:
@@ -23,6 +23,12 @@ services:
       # LINE webhook (8646) → host 9001 (loopback; fronted by cloudflared) →
       # fugu-gateway.prism-hu.org。LINE_PUBLIC_URL もこのドメインに合わせる。
       - "127.0.0.1:9001:8646"
+    extra_hosts:
+      # Reach the chat stack's LiteLLM via the host's published :4000 (host-gateway)
+      # rather than the in-network name — config.yaml points base_url at
+      # http://host.docker.internal:4000/v1, so fugu doesn't depend on resolving the
+      # `litellm` service name over the shared network.
+      - "host.docker.internal:host-gateway"
     environment:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}
