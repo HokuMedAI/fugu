@@ -8,13 +8,17 @@
 vLLM / LiteLLM は chat スタック側の compose が起動する前提で、本 compose はその **network / volume を
 external 参照**して相乗りする（下記「chat スタックとの連携」）。
 
-- バックエンドは**ローカルの Qwen3.5-122B vLLM に直結**（`vllm-qwen35:8000`、API キー不要）。
-  検証済み: `Model: qwen` / `Provider: Custom endpoint`。
+- バックエンドは **chat スタックの LiteLLM gateway 経由**（`http://litellm:4000/v1`、
+  `api_key` に `LITELLM_MASTER_KEY` 必須）。既定モデルは `qwen3.5-122b-custom`。
+  `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6` にも `default` 変更だけで切替可。
+  検証済み: `Model: qwen3.5-122b-custom` / `Provider: Custom endpoint`。
+  - vLLM 直結に戻すなら `base_url=http://vllm-qwen35:8000/v1` / `default=qwen` / `api_key=dummy`。
 - メモリ／スキル／セッションは named volume `fugu-data`（実体は `chat_hermes-data`）に永続化。
-  `config.yaml` は `/opt/data/config.yaml` に **rw** マウント（Hermes が自己管理。repo 側は
-  seed/example 扱い）。
-- モデル切替や LiteLLM 経由（`qwen3.5-122b-custom`、要 `LITELLM_MASTER_KEY`）にする場合は
-  `config.yaml` を編集（LiteLLM 経由の例も同ファイルにコメントで記載）。
+  `config.yaml` は `/opt/data/config.yaml`（**live・Hermes が自己管理**）。repo の
+  `config.yaml.example` は seed/参考で、起動中の fugu はそちらを読まない。
+- **backend / モデルを変える時は live の `/opt/data/config.yaml` の `model:` を編集**（ダッシュ
+  ボードの config エディタ or `docker exec -it fugu vi ...`）→ `docker compose restart fugu`。
+  実キーは live にのみ置く（seed には書かない）。
 
 ## chat スタックとの連携（external network / volume）
 

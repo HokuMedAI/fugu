@@ -9,12 +9,17 @@
 #   docker compose restart hermes
 # (or just run `docker exec -it hermes hermes setup`).
 
-# Backend = local Qwen3.5-122B vLLM, direct, no API key (vLLM ignores it).
+# Backend = chat スタックの LiteLLM gateway（litellm:4000）。default は litellm の
+# model_name（qwen3.5-122b-custom / kimi-k2.6 / claude-opus-4-6 / claude-sonnet-4-6
+# に切替可）。api_key は LITELLM_MASTER_KEY の実値を入れる —— このファイルは repo に
+# 入るので実値は書かない（live の /opt/data/config.yaml にだけ実値を置く）。
+# vLLM に直結したいなら: base_url=http://vllm-qwen35:8000/v1 / default=qwen /
+# api_key=dummy（vLLM はキーを無視）。
 model:
-  default: "qwen"
+  default: "qwen3.5-122b-custom"
   provider: "custom"
-  base_url: "http://vllm-qwen35:8000/v1"
-  api_key: "dummy"
+  base_url: "http://litellm:4000/v1"
+  api_key: "sk-REPLACE-with-LITELLM_MASTER_KEY"
   context_length: 262144
 
 # Dashboard username/password auth plugin (creds come from .env via compose).
