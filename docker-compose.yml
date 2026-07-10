@@ -4,11 +4,12 @@ services:
   # key). Serves the web dashboard (UI for config / sessions / embedded chat) on
   # :9119, protected by HTTP Basic auth (the dashboard refuses non-loopback binds
   # unless an auth provider is registered — the "basic" plugin is enabled inside
-  # the config). Creds come from .env (NOT the config). config.yaml + memory /
-  # skills / sessions ALL live in the hermes-data volume (Hermes self-manages and
-  # chowns config.yaml to its own uid, so it is NOT bind-mounted from the repo —
-  # see config.yaml.example for the seed). Reaches vLLM in-network as
-  # vllm-qwen35:8000 (via the external chat_default network — see below). CLI use:
+  # the config). Creds come from .env (NOT the config). config.yaml is a gitignored
+  # real file in the repo, bind-mounted over the volume copy (host-visible/editable,
+  # LITELLM_MASTER_KEY stays out of git — seed: config.yaml.example). memory / skills
+  # / sessions still live in the hermes-data volume. Backend = the chat stack's
+  # LiteLLM gateway (litellm:4000), reached via the external chat_default network —
+  # see below. CLI use:
   # `docker exec -it fugu hermes chat` (the container is `fugu`, the CLI binary is
   # still `hermes`).
   fugu:
@@ -48,6 +49,11 @@ services:
       - LINE_HOME_CHANNEL=${LINE_HOME_CHANNEL:-}
     volumes:
       - fugu-data:/opt/data
+      # Agent config (model backend / plugins / platforms). A gitignored real file
+      # in the repo, bind-mounted OVER the volume's copy so it lives on the host
+      # (visible/editable) and the LITELLM_MASTER_KEY stays out of git. Edit it then
+      # `docker compose restart fugu`. Seed: config.yaml.example.
+      - ./config.yaml:/opt/data/config.yaml
       # s6 cont-init hook: re-applies the "@ふぐ" LINE group mention-gate on every
       # boot (the adapter it patches lives in the image, not the volume, so the
       # edit is lost on recreate). Idempotent + never fails boot. See the script.

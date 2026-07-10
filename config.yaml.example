@@ -1,13 +1,9 @@
-# Seed for Hermes' config (the REAL config lives in the hermes-data volume at
-# /opt/data/config.yaml — Hermes self-manages and chowns it, so it is NOT
-# bind-mounted from the repo). This file documents the settings we rely on.
-#
-# To apply on a fresh volume: copy this into the container then restart, e.g.
-#   docker compose up -d hermes
-#   docker compose cp config.yaml.example hermes:/opt/data/config.yaml
-#   docker exec hermes chown 10000:10000 /opt/data/config.yaml
-#   docker compose restart hermes
-# (or just run `docker exec -it hermes hermes setup`).
+# Seed for the agent config. The REAL config is ./config.yaml (gitignored, holds
+# the LITELLM_MASTER_KEY), bind-mounted to /opt/data/config.yaml by docker-compose.
+# This .example only documents the settings we rely on; copy it to start fresh:
+#   cp config.yaml.example config.yaml    # then put the real LITELLM_MASTER_KEY in
+#   docker compose restart fugu
+# (memory / skills / sessions still live in the fugu-data volume, not here.)
 
 # Backend = chat スタックの LiteLLM gateway（litellm:4000）。default は litellm の
 # model_name（qwen3.5-122b-custom / kimi-k2.6 / claude-opus-4-6 / claude-sonnet-4-6
