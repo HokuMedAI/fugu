@@ -4,7 +4,7 @@
 
 ## 設計方針（最小・API だけ docker が設定）
 
-さんざん config を repo で管理しようとして噛み合わなかった反省から、**docker はモデル API エンドポイントだけを env で渡す**構成にした。persona / メモリ / スキル / LINE・Discord などの設定は **dashboard で行い `fugu-data` volume に永続**する（repo では管理しない）。
+さんざん config を repo で管理しようとして噛み合わなかった反省から、**docker が env で渡すのは「モデル API エンドポイント」と「LINE/Discord の creds」だけ**にした。どの platform を有効化するか・persona・メモリ・スキル・profile は **dashboard で設定し `fugu-data` volume に永続**する（repo では管理しない）。creds を env に置いても、**config で platform を有効化するまで実際には繋がらない**。
 
 - **モデル backend** = chat スタックの LiteLLM。コンテナから `http://host.docker.internal:4000/v1`（ホストの公開 :4000 に `extra_hosts: host.docker.internal:host-gateway` で到達。共有 docker network に非依存）。
 - 認証は env の `OPENAI_API_KEY`（= `LITELLM_MASTER_KEY`）。**provider は `openai-api`**（これが OPENAI_API_KEY を送る。`custom` は送らず 401 になるので注意）。
@@ -50,17 +50,21 @@ docker exec fugu hermes -z "自己紹介して" --yolo --cli   # 動作確認
 
 ## LINE / Discord を有効化する
 
-最小構成では **messaging は無効**（platform creds を注入していない）。有効化するには:
+creds は **env で注入済み**（`.env` の `LINE_*` / `DISCORD_*`）。あとは有効化するだけ:
 
-1. `.env` に `LINE_*` / `DISCORD_*` を入れ（`memos/NOTES.md` に旧値あり）、`docker-compose.yml` の `environment:` に再注入。
-2. dashboard か `hermes config set` で `platforms.line.enabled: true` / discord を有効化。
-3. LINE webhook URL（LINE Developers）= `https://fugu-gateway.prism-hu.org/line/webhook`。
-4. `init/*.sh`（LINE「ふぐ」ゲート等）を使うなら compose に `:ro` bind で戻す。ただし `40/41-discord-*` は 0.18.2 でアンカー消失につき要再作成。
+1. dashboard か `hermes config set` で `platforms.line.enabled: true` / discord を有効化 → gateway 再接続（`docker compose restart fugu`）。
+2. LINE webhook URL（LINE Developers）= `https://fugu-gateway.prism-hu.org/line/webhook`。
+3. `init/*.sh`（LINE「ふぐ」ゲート等）を使うなら compose に `:ro` bind で戻す。ただし `40/41-discord-*` は 0.18.2 でアンカー消失につき要再作成。
 
-## state のバックアップ / 復元
+## state のバックアップ / 復元（volume 対比）
 
-- 現在の state は volume **`fugu_fugu-data`**（fresh）。
-- 旧 state（複数モデル custom_providers / LINE・Discord 稼働済み / persona 等）は **`chat_hermes-data` volume に温存**。丸ごと戻すなら compose の volume をそれに external 参照し直す。退避テキストは `memos/`（gitignore）。
+blank state から始めるため、過去の volume は**削除せず温存**してある。compose の volume を張り替えれば丸ごと戻せる:
+
+- **`fugu-data`** — 今の blank state（本 compose が使う）。
+- **`fugu_fugu-data`** — 最小リビルド ＋ `fugu` profile（モデル設定済み）。
+- **`chat_hermes-data`** — 一番古い全部入り（複数モデル custom_providers / LINE・Discord 稼働済み / persona）。
+
+退避テキスト（旧 config / creds / persona / NOTES）は `memos/`（gitignore）。
 
 ## 実装メモ（ハマりどころ）
 

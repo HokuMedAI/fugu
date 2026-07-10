@@ -1,48 +1,55 @@
 services:
   # fugu — Nous Research Hermes Agent (v0.18.2, pinned by digest).
   #
-  # Minimal by design: Docker only points the agent at the model API (the chat
-  # stack's LiteLLM, published on the host at :4000) via env. EVERYTHING else —
-  # persona, memory, skills, LINE/Discord messaging — is configured at runtime in
-  # the dashboard and persisted in the `fugu-data` volume, NOT managed from this
-  # repo. See memos/NOTES.md for the values needed to re-enable LINE/Discord and
-  # the multi-model (custom_providers) setup.
+  # Blank state by design: Docker injects ONLY (1) the model API endpoint (the chat
+  # stack's LiteLLM, on the host at :4000) and (2) the LINE / Discord platform
+  # creds — all via env. Persona, memory, skills, profile and which platforms are
+  # enabled are configured at runtime in the dashboard and persist in the volume,
+  # NOT in this repo. See memos/NOTES.md for the previous full setup.
   fugu:
     image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:794f7978bbce05b91d6204ba2dc6035a9d705083b42b33041eb167e775643ff0}
     pull_policy: missing
     container_name: fugu
-    # 0.18.2: the messaging gateway is a separate supervised process from the
-    # dashboard. `gateway run` starts the s6-supervised gateway; HERMES_DASHBOARD=1
-    # adds the dashboard in the same container. (`dashboard` alone => no gateway.)
+    # 0.18.2: messaging gateway (LINE webhook / Discord) is separate from the
+    # dashboard. `gateway run` + HERMES_DASHBOARD=1 runs both in one container.
     command: ["gateway", "run"]
     ports:
       - "9000:9119"                 # dashboard    → fugu.prism-hu.org
       - "127.0.0.1:9001:8646"       # LINE webhook → fugu-gateway.prism-hu.org
     extra_hosts:
-      # Reach the host-published LiteLLM (:4000) without depending on any shared
-      # docker network / service name.
       - "host.docker.internal:host-gateway"
     environment:
       - TZ=${TZ:-Asia/Tokyo}
       - HERMES_UID=${HERMES_UID:-10000}
       - HERMES_GID=${HERMES_GID:-10000}
-      # Run the supervised dashboard alongside the gateway (0.0.0.0:9119 default).
       - HERMES_DASHBOARD=1
-      # Dashboard admin auth (the dashboard refuses a non-loopback bind without an
-      # auth provider). Replace the placeholders in .env (see .env.example).
-      - HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME in .env (see .env.example)}
-      - HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?Set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env (see .env.example)}
-      - HERMES_DASHBOARD_BASIC_AUTH_SECRET=${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?Set HERMES_DASHBOARD_BASIC_AUTH_SECRET in .env (see .env.example)}
-      # --- Model API endpoint: the ONLY model config Docker sets ---
-      # LiteLLM (OpenAI-compatible). The agent picks a model from here at runtime
-      # (dashboard / `hermes model`); nothing model-specific is baked into the repo.
+      - HERMES_DASHBOARD_BASIC_AUTH_USERNAME=${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?Set it in .env (see .env.example)}
+      - HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?Set it in .env (see .env.example)}
+      - HERMES_DASHBOARD_BASIC_AUTH_SECRET=${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?Set it in .env (see .env.example)}
+      # --- Model API endpoint (LiteLLM, OpenAI-compatible). provider must be
+      # `openai-api` in the agent config so OPENAI_API_KEY is actually sent. ---
       - OPENAI_BASE_URL=http://host.docker.internal:4000/v1
       - OPENAI_API_KEY=${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env (see .env.example)}
+      # --- LINE ---
+      - LINE_CHANNEL_SECRET=${LINE_CHANNEL_SECRET:-}
+      - LINE_CHANNEL_ACCESS_TOKEN=${LINE_CHANNEL_ACCESS_TOKEN:-}
+      - LINE_PUBLIC_URL=${LINE_PUBLIC_URL:-}
+      - LINE_ALLOW_ALL_USERS=${LINE_ALLOW_ALL_USERS:-}
+      - LINE_ALLOWED_USERS=${LINE_ALLOWED_USERS:-}
+      - LINE_ALLOWED_GROUPS=${LINE_ALLOWED_GROUPS:-}
+      - LINE_ALLOWED_ROOMS=${LINE_ALLOWED_ROOMS:-}
+      - LINE_HOME_CHANNEL=${LINE_HOME_CHANNEL:-}
+      # --- Discord ---
+      - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:-}
+      - DISCORD_ALLOWED_USERS=${DISCORD_ALLOWED_USERS:-}
+      - DISCORD_HOME_CHANNEL=${DISCORD_HOME_CHANNEL:-}
     volumes:
       - fugu-data:/opt/data
     restart: always
 
 volumes:
-  # Fresh, self-owned state volume (was external chat_hermes-data; that old volume
-  # is preserved untouched — re-point here to restore the previous full state).
+  # Fresh blank state. Previous volumes are kept for comparison / rollback:
+  #   chat_hermes-data   — original full state (multi-model, LINE+Discord live)
+  #   fugu_fugu-data     — the minimal rebuild + fugu profile
   fugu-data:
+    name: fugu-data
