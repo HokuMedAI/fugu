@@ -13,7 +13,10 @@ services:
   # `docker exec -it fugu hermes chat` (the container is `fugu`, the CLI binary is
   # still `hermes`).
   fugu:
-    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
+    # Pinned to v0.18.2 by digest (reproducible; 0.16 系は custom:<name> multi-provider
+    # 非対応だった)。更新時は `docker pull nousresearch/hermes-agent:latest` →
+    # `docker inspect ... {{index .RepoDigests 0}}` で新 digest を取り、ここを差し替え。
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:794f7978bbce05b91d6204ba2dc6035a9d705083b42b33041eb167e775643ff0}
     pull_policy: missing
     container_name: fugu
     command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open"]
@@ -60,10 +63,12 @@ services:
     volumes:
       - fugu-data:/opt/data
       # Agent config (model backend / plugins / platforms). A gitignored real file
-      # in the repo, bind-mounted OVER the volume's copy so it lives on the host
-      # (visible/editable) and the LITELLM_MASTER_KEY stays out of git. Edit it then
+      # in the repo, bind-mounted over the ACTIVE profile config (this agent runs
+      # under the `fugu` profile — `hermes config path` = /opt/data/profiles/fugu/
+      # config.yaml, NOT /opt/data/config.yaml). So it lives on the host
+      # (visible/editable) and LITELLM_MASTER_KEY stays out of git. Edit then
       # `docker compose restart fugu`. Seed: config.yaml.example.
-      - ./config.yaml:/opt/data/config.yaml
+      - ./config.yaml:/opt/data/profiles/fugu/config.yaml
       # s6 cont-init hook: re-applies the "@ふぐ" LINE group mention-gate on every
       # boot (the adapter it patches lives in the image, not the volume, so the
       # edit is lost on recreate). Idempotent + never fails boot. See the script.

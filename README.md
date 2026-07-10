@@ -12,19 +12,22 @@ external 参照**して相乗りする（下記「chat スタックとの連携�
   として定義**（`config.yaml` の `custom_providers`）。`http://host.docker.internal:4000/v1`
   （ホストの公開 :4000、`extra_hosts` で host-gateway 解決、in-network 名 `litellm` に非依存）、
   鍵は `key_env: LITELLM_MASTER_KEY`（compose 経由で注入・実値は repo に書かない）。
-  これで **litellm の全モデルを1エンドポイントで使い分け可能**（Hermes は複数モデル対応）:
-  - 既定モデル: `qwen3.5-122b-custom`（`model.default`）
-  - チャット中に切替: `/model custom:litellm:kimi-k2.6`（CLI: `hermes --provider custom:litellm -m <model>`）
+  これで **litellm の全モデルを1エンドポイントで使い分け可能**（Hermes は複数モデル対応。ただし
+  `custom:<name>` は **Hermes ≥ 0.18** が必要 —— image は **v0.18.2 に digest pin** 済み。0.16 系は非対応）:
+  - 既定モデル: `model.default`（現在 `kimi-k2.6`。qwen/claude 等に変更可）
+  - チャット中に切替: `/model custom:litellm:qwen3.5-122b-custom`（CLI: `hermes --provider custom:litellm -m <model>`）
   - 使えるモデル: `qwen3.5-122b-custom` / `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6`
   - `fallback_providers:` で多段フォールバックも設定可（`hermes fallback add`）。
   - vLLM 直結に戻すなら `custom_providers` を消し `model` を `default: qwen` / `provider: custom` /
     `base_url: http://vllm-qwen35:8000/v1` / `api_key: dummy` に。
 - メモリ／スキル／セッションは named volume `fugu-data`（実体は `chat_hermes-data`）に永続化。
-  `config.yaml` は `/opt/data/config.yaml`（**live・Hermes が自己管理**）。repo の
-  `config.yaml.example` は seed/参考で、起動中の fugu はそちらを読まない。
-- **backend / モデルを変える時は live の `/opt/data/config.yaml` の `model:` を編集**（ダッシュ
-  ボードの config エディタ or `docker exec -it fugu vi ...`）→ `docker compose restart fugu`。
-  実キーは live にのみ置く（seed には書かない）。
+- **この agent は profile `fugu` で動く**ため、実際に読む config は
+  `/opt/data/profiles/fugu/config.yaml`（`hermes config path` で確認）。repo の gitignore された
+  `config.yaml` を**その profile パスに bind-mount**してあるので、`~/fugu/config.yaml` を編集すれば
+  そのまま active config になる（同一 inode）。`config.yaml.example` は seed/参考。
+- **backend / モデルを変える時は `~/fugu/config.yaml` を編集**（所有 10000:640 なので dashboard の
+  config エディタ or sudo）→ `docker compose restart fugu`。実キーは `~/fugu/config.yaml` と
+  `~/fugu/.env` にのみ置く（gitignore、seed には書かない）。
 
 ## chat スタックとの連携（external network / volume）
 
