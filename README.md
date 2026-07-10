@@ -16,7 +16,14 @@
 cp .env.example .env          # HERMES_DASHBOARD_BASIC_AUTH_* と LITELLM_MASTER_KEY を実値に
 docker compose up -d
 
-# 初回だけ、モデルの provider/既定を設定（env は config に上書きされるため config 側で指定）
+# 初回だけ: dashboard は fugu.prism-hu.org 経由で profile "fugu" を要求する。
+# fresh volume には default profile しか無いので、fugu を作って sticky default に。
+# （無いと dashboard が `404 Profile 'fugu' does not exist` を出し続ける）
+docker exec fugu hermes profile create fugu
+docker exec fugu hermes profile use fugu
+
+# モデルの provider/既定を設定（env は config に上書きされるため config 側で指定）。
+# `profile use fugu` 後に叩くと fugu の config に書かれる。
 docker exec fugu hermes config set model.provider openai-api
 docker exec fugu hermes config set model.default  qwen3.5-122b-custom
 
