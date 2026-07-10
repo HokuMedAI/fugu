@@ -47,6 +47,10 @@ services:
       - DISCORD_ALLOW_ALL_USERS=${DISCORD_ALLOW_ALL_USERS:-}
       - DISCORD_ALLOWED_USERS=${DISCORD_ALLOWED_USERS:-}
       - DISCORD_HOME_CHANNEL=${DISCORD_HOME_CHANNEL:-}
+      # Channels that respond to EVERY message (no @mention needed). Comma-separated
+      # channel IDs, or "*" for all. 0.18.2-native replacement for the old
+      # discord-open-gate cont-init patch.
+      - DISCORD_FREE_RESPONSE_CHANNELS=${DISCORD_FREE_RESPONSE_CHANNELS:-}
     volumes:
       - fugu-data:/opt/data
     restart: always
