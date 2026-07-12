@@ -53,6 +53,11 @@ services:
       - DISCORD_FREE_RESPONSE_CHANNELS=${DISCORD_FREE_RESPONSE_CHANNELS:-}
     volumes:
       - fugu-data:/opt/data
+      # LINE「ふぐ」ゲート: LINE アダプタには mention 機構が無く、既定だと許可グループの
+      # 全メッセージに反応する。この s6 cont-init フックが起動時に in-image アダプタを
+      # 冪等パッチし、groups/rooms では本文に「ふぐ」を含むテキストのみ反応させる（DMは無影響）。
+      # イメージ内を書くので recreate 毎に消える→boot で再適用して永続化。
+      - ./init/10-line-fugu-gate.sh:/etc/cont-init.d/10-line-fugu-gate.sh:ro
     restart: always
 
 volumes:

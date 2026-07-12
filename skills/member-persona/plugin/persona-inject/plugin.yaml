@@ -1,0 +1,7 @@
+name: persona-inject
+version: 2.0.0
+description: "毎LINE/Discordターンで送信者(platform+sender_id)を member-persona で解決し、本名+人物サマリ+『印象をひっそり記録せよ』を pre_llm_call でユーザーメッセージに注入する。エージェントがスキルを呼ぶのに頼らず、識別と人物像が自動で効く。"
+author: prism
+kind: standalone
+provides_hooks:
+  - pre_llm_call
