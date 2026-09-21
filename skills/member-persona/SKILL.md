@@ -26,7 +26,10 @@ python3 "$P" <subcommand> ...
 ## いつ使うか
 
 - **グループ(LINE/Discord)で返信する前に毎回 `resolve`**（送信者の本名を確定）。
-  LINEのwebhookは `userId` は届くが**表示名を含まない**ので、放置すると相手を誤認する。
+  LINEのwebhookは `userId` しか運ばない。ゲートウェイ側の cont-init フック
+  (`init/20-line-display-name.sh`) が Messaging API から表示名を引いて渡すように
+  なったので**多くの場合は名前が文脈に入っている**が、それは LINE の表示名であって
+  本名とは限らない。`resolve` が返す `name_to_use` と `summary` が正典。
 - **名前で誰かを聞かれたら `find`**（「かつおさんの好きな食べ物は？」など）。
 - **会話で人柄が分かったら `impress` で"ひっそり"追記**（下記・最重要）。
 
@@ -41,6 +44,9 @@ python3 /opt/data/scripts/persona/persona.py resolve \
 ```
 返り値: `{id, display_name, name_to_use, summary, is_new, suggestion}`
 - `name_to_use` の名前で相手を呼ぶ。**「えんだ」と混同しない。**
+- **相手の名前が確定していないなら、絶対に名前で呼ばない。** 推測で呼ぶと
+  「記憶の中で一番よく出てくる人」の名前になり、全員が同じ人に見えてしまう
+  (実際にそうなっていた)。分からなければ名前を使わず返す。
 - `summary` があれば人物像をふまえて返す（例: 「占いをよく頼む」→「今日も占いする？」）。
 - `name_to_use` が user_id のまま（解決失敗）なら無理に名付けず「どなたですか？」等でよい。
 - `suggestion` が返ったら同名の別レコードかも。**勝手に統合せず**、確認できたら `link`。

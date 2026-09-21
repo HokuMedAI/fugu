@@ -58,6 +58,12 @@ services:
       # 冪等パッチし、groups/rooms では本文に「ふぐ」を含むテキストのみ反応させる（DMは無影響）。
       # イメージ内を書くので recreate 毎に消える→boot で再適用して永続化。
       - ./init/10-line-fugu-gate.sh:/etc/cont-init.d/10-line-fugu-gate.sh:ro
+      # LINE の webhook は userId しか運ばないため、素のままだと相手が生の U... に
+      # しか見えず、ふぐが「知っている唯一の名前」で全員を呼んでしまう。この s6
+      # cont-init フックが in-image アダプタを冪等パッチし、Messaging API から
+      # 表示名を引いて user_name に入れる（6h キャッシュ）。同上、recreate 毎に
+      # 消えるので boot で再適用。起動ログの `[fugu-name] patched` で確認できる。
+      - ./init/20-line-display-name.sh:/etc/cont-init.d/20-line-display-name.sh:ro
     restart: always
 
 volumes:

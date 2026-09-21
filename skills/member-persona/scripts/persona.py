@@ -167,6 +167,16 @@ def _line_get(url, tok):
 
 
 def fetch_line_name(user_id, group_id=None):
+    """LINE の表示名を引く。webhook は displayName を含まないのでここで API を叩く。
+
+    /v2/bot/profile/{userId} は **bot と友だちのユーザーしか引けない** (他は 404)。
+    グループ/ルームのメンバーは専用エンドポイントで引く。こちらは友だちでなくても
+    200 が返るので、サークルのメンバーはほぼこちらで解決する。
+
+    エンドポイントの末尾に /profile は **付かない** (付けると常に 404 になり、
+    友だち以外が全員未解決のまま残る)。id の先頭で group (C...) と room (R...)
+    を判別する。
+    """
     tok = _line_token()
     if not tok:
         return None
@@ -174,8 +184,9 @@ def fetch_line_name(user_id, group_id=None):
     if data and data.get("displayName"):
         return data["displayName"]
     if group_id:
+        kind = "room" if group_id.startswith("R") else "group"
         data = _line_get(
-            f"https://api.line.me/v2/bot/group/{group_id}/member/{user_id}/profile", tok)
+            f"https://api.line.me/v2/bot/{kind}/{group_id}/member/{user_id}", tok)
         if data and data.get("displayName"):
             return data["displayName"]
     return None
