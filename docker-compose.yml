@@ -1,5 +1,5 @@
 services:
-  # fugu — Nous Research Hermes Agent (v0.18.2, pinned by digest).
+  # fugu — Nous Research Hermes Agent (v2026.9.14, pinned by digest).
   #
   # Blank state by design: Docker injects ONLY (1) the model API endpoint (the chat
   # stack's LiteLLM, on the host at :4000) and (2) the LINE / Discord platform
@@ -7,10 +7,10 @@ services:
   # enabled are configured at runtime in the dashboard and persist in the volume,
   # NOT in this repo. See memos/NOTES.md for the previous full setup.
   fugu:
-    image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:794f7978bbce05b91d6204ba2dc6035a9d705083b42b33041eb167e775643ff0}
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:99641e57ec762c59e54cb44aa6746b7fc68c18b3c5ddb088af54234c613d9294}
     pull_policy: missing
     container_name: fugu
-    # 0.18.2: messaging gateway (LINE webhook / Discord) is separate from the
+    # 0.18.2+: messaging gateway (LINE webhook / Discord) is separate from the
     # dashboard. `gateway run` + HERMES_DASHBOARD=1 runs both in one container.
     command: ["gateway", "run"]
     ports:
