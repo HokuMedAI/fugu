@@ -115,10 +115,42 @@ m_start, m_end = schedule._month_window(2026, 7)
 occ = schedule.occurrences_in(EVENTS, m_start, m_end)
 check("month 7 総インスタンス数", len(occ), 14)
 
-# 隣接月に漏れない: 8月の勉強会は水(8/5,12,19,26)=4
+# 隣接月に漏れない: 8月の水は 8/5,12,19,26 の4回。うち 8/26 は RECURRENCE-ID で
+# 名前が上書きされているので、素の「勉強会」は3・水曜インスタンス総数は4。
 m_start8, m_end8 = schedule._month_window(2026, 8)
 occ8 = schedule.occurrences_in(EVENTS, m_start8, m_end8)
-check("month 8 勉強会数", sum(1 for o in occ8 if o[2] == "勉強会"), 4)
+check("month 8 勉強会数(素の名前)", sum(1 for o in occ8 if o[2] == "勉強会"), 3)
+check("month 8 水曜インスタンス数",
+      sum(1 for o in occ8 if o[2].startswith("勉強会")), 4)
+
+
+# ---------- 定期予定のスポット変更 / 取消 ----------
+# 8/26(第4水): 勉強会は RECURRENCE-ID で名前だけ上書き(重複させない)、
+#              定期レクチャーは EXDATE でその回だけ取消 → 出さない。
+check("day 8/26 (上書き1件のみ・重複なし)",
+      schedule.render_day(EVENTS, dt.date(2026, 8, 26)),
+      "【8月26日（水）の予定】\n"
+      "16:30〜18:00 勉強会（レクチャーはお休み）")
+
+# 9/23(第4水): 定期レクチャーは 9/30 に移動済み → 元の日には出さない。
+check("day 9/23 (移動元には出ない)",
+      schedule.render_day(EVENTS, dt.date(2026, 9, 23)),
+      "【9月23日（水）の予定】\n"
+      "16:30〜18:00 勉強会")
+
+# 9/30(第5水): 移動先で出る。
+check("day 9/30 (移動先に出る)",
+      schedule.render_day(EVENTS, dt.date(2026, 9, 30)),
+      "【9月30日（水）の予定】\n"
+      "16:30〜18:00 勉強会\n"
+      "18:00〜19:00 定期レクチャー")
+
+# 月次でも二重に出ない: 9月の定期レクチャーはちょうど1回
+m_start9, m_end9 = schedule._month_window(2026, 9)
+occ9 = schedule.occurrences_in(EVENTS, m_start9, m_end9)
+check("month 9 定期レクチャーは1回だけ",
+      [(o[0].date(), o[2]) for o in occ9 if o[2] == "定期レクチャー"],
+      [(dt.date(2026, 9, 30), "定期レクチャー")])
 
 # 空月(定期イベントは2026年始まりなので2025年12月は全部開始前=0)
 m12s, m12e = schedule._month_window(2025, 12)

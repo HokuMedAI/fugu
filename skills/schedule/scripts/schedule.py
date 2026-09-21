@@ -12,6 +12,8 @@ ICS ソースは  --file / --url / env SCHEDULE_ICS_URL / 既定ファイル の
 予定ゼロなら "NO_EVENTS" とだけ出す (= エージェントは黙る合図)。
 
 計算はすべて定期イベント(RRULE)からの展開。固定文字列は無い。
+定期予定のスポット変更/取消は EXDATE と RECURRENCE-ID(同一 UID の上書き VEVENT)の
+両方で来るので、どちらも展開時に効かせる。
 """
 import argparse
 import datetime as dt
@@ -110,6 +112,13 @@ def parse_events(lines):
             elif name == "EXDATE":
                 for piece in val.split(","):
                     cur["exdate"].append(parse_dt(piece, params))
+            elif name == "UID":
+                cur["uid"] = val.strip()
+            elif name == "RECURRENCE-ID":
+                # この VEVENT は「同一 UID の定期イベントの、この回だけの上書き」
+                cur["recurrence_id"] = parse_dt(val, params)
+            elif name == "STATUS":
+                cur["status"] = val.strip().upper()
     return events
 
 
@@ -186,29 +195,60 @@ def _rrule_hits_date(ev, d):
     return False
 
 
+def _split_overrides(events):
+    """RECURRENCE-ID 付き VEVENT は「同一 UID の定期イベントの、その回だけの上書き」。
+    (uid, 元の開催日) -> 上書き VEVENT の dict と、それ以外(master/単発)に分ける。
+    Google カレンダーは定期予定のスポット変更をこの形で吐く(取消は EXDATE か
+    STATUS:CANCELLED)。分けずに読むと親の展開と上書きが二重に出る。"""
+    masters, overrides = [], {}
+    for ev in events:
+        rid = ev.get("recurrence_id")
+        if rid is None:
+            masters.append(ev)
+        else:
+            overrides[(ev.get("uid"), rid.astimezone(JST).date())] = ev
+    return masters, overrides
+
+
+def _instance(ev, win_start, win_end, out):
+    """単発 VEVENT(= 上書き後の回も含む)を、窓に入るなら out に足す。"""
+    if "start" not in ev or ev.get("status") == "CANCELLED":
+        return
+    start = ev["start"].astimezone(JST)
+    if not (win_start <= start < win_end):
+        return
+    dur = (ev["end"] - ev["start"]) if ev.get("end") else dt.timedelta(0)
+    out.append((start, start + dur, ev.get("summary", "(無題)"), ev.get("all_day", False)))
+
+
 def occurrences_in(events, win_start, win_end):
     """[win_start, win_end) に入る個別インスタンスを (start, end, summary, all_day) で返す。
     定期イベントは stdlib で自前展開(dateutil 非依存 → エージェント terminal でも動く)。"""
     out = []
+    masters, overrides = _split_overrides(events)
     days = [win_start.date() + dt.timedelta(days=i)
             for i in range((win_end.date() - win_start.date()).days + 1)]
-    for ev in events:
-        if "start" not in ev:
+    for ev in masters:
+        if "start" not in ev or ev.get("status") == "CANCELLED":
+            continue
+        if not ev.get("rrule"):
+            _instance(ev, win_start, win_end, out)
             continue
         start = ev["start"].astimezone(JST)
         dur = (ev["end"] - ev["start"]) if ev.get("end") else dt.timedelta(0)
         summ, ad = ev.get("summary", "(無題)"), ev.get("all_day", False)
         ex_dates = {e.astimezone(JST).date() for e in ev.get("exdate", [])}
-        if ev.get("rrule"):
-            for d in days:
-                if d in ex_dates or not _rrule_hits_date(ev, d):
-                    continue
-                s = dt.datetime.combine(d, start.timetz())
-                if win_start <= s < win_end:
-                    out.append((s, s + dur, summ, ad))
-        else:
-            if win_start <= start < win_end:
-                out.append((start, start + dur, summ, ad))
+        uid = ev.get("uid")
+        for d in days:
+            # EXDATE = その回だけ削除 / overrides にある回は上書き側で出すのでここでは飛ばす
+            if d in ex_dates or (uid, d) in overrides or not _rrule_hits_date(ev, d):
+                continue
+            s = dt.datetime.combine(d, start.timetz())
+            if win_start <= s < win_end:
+                out.append((s, s + dur, summ, ad))
+    # 上書きされた回は、上書き後の DTSTART で出す(日時ごと動かされている場合がある)
+    for ov in overrides.values():
+        _instance(ov, win_start, win_end, out)
     out.sort(key=lambda x: x[0])
     return out
 
