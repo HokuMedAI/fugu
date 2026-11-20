@@ -1,34 +1,44 @@
 # ふぐ (fugu)
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent)（Nous Research, **v0.18.2** に digest pin）を docker-compose で動かす、**ふぐ**という名前のセルフホスト型エージェント。**ホストには一切インストールしない**（compose で完結）。
+[Hermes Agent](https://github.com/NousResearch/hermes-agent)（Nous Research）を docker-compose で動かす、**ふぐ**という名前のセルフホスト型エージェント。北医AI研の LINE グループ / Discord に居る。**ホストには一切インストールしない**（compose で完結）。
+
+- 稼働ホスト: **prism-gpu**
+- image: `docker-compose.yml` で **digest pin**（今の版はそこのコメントを見る）
 
 ## 設計方針（最小・API だけ docker が設定）
 
-さんざん config を repo で管理しようとして噛み合わなかった反省から、**docker が env で渡すのは「モデル API エンドポイント」と「LINE/Discord の creds」だけ**にした。どの platform を有効化するか・persona・メモリ・スキル・profile は **dashboard で設定し `fugu-data` volume に永続**する（repo では管理しない）。creds を env に置いても、**config で platform を有効化するまで実際には繋がらない**。
+さんざん config を repo で管理しようとして噛み合わなかった反省から、**docker が env で渡すのは「モデル API エンドポイント」と「LINE/Discord の creds」だけ**にした。どの platform を有効化するか・persona・メモリ・スキル・cron・モデル選択は **dashboard / `hermes` CLI で設定し `fugu-data` volume に永続**する（repo では管理しない）。creds を env に置いても、**config で platform を有効化するまで実際には繋がらない**。
 
-- **モデル backend** = chat スタックの LiteLLM。コンテナから `http://host.docker.internal:4000/v1`（ホストの公開 :4000 に `extra_hosts: host.docker.internal:host-gateway` で到達。共有 docker network に非依存）。
+- **モデル backend** = chat スタックの LiteLLM ゲートウェイ（`http://10.105.2.2:4000/v1`、別ホスト）。
 - 認証は env の `OPENAI_API_KEY`（= `LITELLM_MASTER_KEY`）。**provider は `openai-api`**（これが OPENAI_API_KEY を送る。`custom` は送らず 401 になるので注意）。
-- 使えるモデル = LiteLLM の `/v1/models`：`qwen3.5-122b-custom` / `kimi-k2.6` / `claude-opus-4-6` / `claude-sonnet-4-6`。
+- 使えるモデル = LiteLLM の `/v1/models`。今の既定は volume の config（`docker exec fugu hermes config show` / dashboard）を見る。`codex/*`（ChatGPT backend）を使う場合は `model.api_mode: codex_responses`。
 
-## セットアップ
+repo が持つのは次の3つだけ:
+
+| | |
+|---|---|
+| `docker-compose.yml` / `.env` | image pin・env（API と creds） |
+| `init/*.sh` | image 内アダプタへの起動時パッチ（下記） |
+| `skills/*` | 自作スキル。`deploy.sh` で volume に配置（各 `README.md`） |
+
+`config.yaml.example` は参考用（実 config は volume 内 `/opt/data/config.yaml`）。
+
+## セットアップ（fresh volume から）
 
 ```bash
-cp .env.example .env          # HERMES_DASHBOARD_BASIC_AUTH_* と LITELLM_MASTER_KEY を実値に
+cp .env.example .env          # HERMES_DASHBOARD_BASIC_AUTH_* / LITELLM_MASTER_KEY / creds を実値に
 docker compose up -d
 
-# 初回だけ: dashboard は fugu.prism-hu.org 経由で profile "fugu" を要求する。
-# fresh volume には default profile しか無いので、fugu を作って sticky default に。
-# （無いと dashboard が `404 Profile 'fugu' does not exist` を出し続ける）
-docker exec fugu hermes profile create fugu
-docker exec fugu hermes profile use fugu
+# モデルの provider/既定を設定（env は config に上書きされるため config 側で指定）
+docker exec -u 10000:10000 fugu hermes config set model.provider openai-api
+docker exec -u 10000:10000 fugu hermes config set model.default  <model>
 
-# モデルの provider/既定を設定（env は config に上書きされるため config 側で指定）。
-# `profile use fugu` 後に叩くと fugu の config に書かれる。
-docker exec fugu hermes config set model.provider openai-api
-docker exec fugu hermes config set model.default  qwen3.5-122b-custom
+docker exec -u 10000:10000 fugu hermes -z "自己紹介して" --yolo --cli   # 動作確認
 
-docker exec fugu hermes -z "自己紹介して" --yolo --cli   # 動作確認
+skills/schedule/deploy.sh && skills/member-persona/deploy.sh   # 自作スキル（cron は各 README）
 ```
+
+profile は `default` だけで運用している（`fugu` profile は作らない）。
 
 ## ネットワーク / 公開（cloudflared・ホスト常駐）
 
@@ -37,37 +47,54 @@ docker exec fugu hermes -z "自己紹介して" --yolo --cli   # 動作確認
 | dashboard | `fugu.prism-hu.org` | 9000 | 9119 |
 | LINE webhook | `fugu-gateway.prism-hu.org` | 9001(loopback) | 8646 (`/line/webhook`) |
 
-## モデル切替
+dashboard は `gateway run` + `HERMES_DASHBOARD=1` で messaging gateway と同じコンテナに併走（`dashboard` 単体だと LINE webhook が立たない）。HTTP Basic 認証必須（`.env`）。`--insecure` は付けない。
 
-- dashboard のモデルピッカー、または:
-  - `hermes --provider openai-api -m kimi-k2.6`（一発）
-  - `hermes config set model.default kimi-k2.6`（永続）
-- `kimi-k2.6` は北大 llens の thinking 系 → max_tokens 多めに。
+## LINE / Discord
 
-## Web UI（dashboard）
+creds は **env で注入済み**（`.env` の `LINE_*` / `DISCORD_*`）。有効化は dashboard か `hermes config set` で `platforms.<name>.enabled: true` → `docker compose restart fugu`。
 
-`gateway run` を CMD にし `HERMES_DASHBOARD=1` で dashboard も併走（**0.18.2 は dashboard と messaging gateway が別プロセス**。`dashboard` 単体だと LINE webhook が立たない）。HTTP Basic 認証必須（`.env`）。`--insecure` は付けない。
+- LINE webhook URL（LINE Developers）= `https://fugu-gateway.prism-hu.org/line/webhook`
+- Discord は `DISCORD_ALLOWED_USERS` が空だと**全拒否**。`DISCORD_ALLOW_ALL_USERS=true` で開け、`DISCORD_FREE_RESPONSE_CHANNELS` のチャンネルはメンション無しで反応する。
 
-## LINE / Discord を有効化する
+## 起動時パッチ（`init/*.sh`）
 
-creds は **env で注入済み**（`.env` の `LINE_*` / `DISCORD_*`）。あとは有効化するだけ:
+image 内（`/opt/hermes/...`）のコードを s6 cont-init で冪等パッチする。image 側なので recreate の度に消え、boot で再適用される。
 
-1. dashboard か `hermes config set` で `platforms.line.enabled: true` / discord を有効化 → gateway 再接続（`docker compose restart fugu`）。
-2. LINE webhook URL（LINE Developers）= `https://fugu-gateway.prism-hu.org/line/webhook`。
-3. `init/*.sh`（LINE「ふぐ」ゲート等）を使うなら compose に `:ro` bind で戻す。ただし `40/41-discord-*` は 0.18.2 でアンカー消失につき要再作成。
+| スクリプト | 何を直すか | 起動ログ |
+|---|---|---|
+| `10-line-fugu-gate.sh` | LINE には mention 機構が無く、許可グループの**全メッセージに反応**する → グループ/ルームでは本文に「ふぐ」を含むテキストだけに反応させる（DM は無影響） | `[fugu-gate] patched` |
+| `20-line-display-name.sh` | LINE の webhook は userId しか運ばず、**全員を同じ名前で呼ぶ** → Messaging API から表示名を引いて `user_name` に入れる | `[fugu-name] patched` |
+| `30-codex-msg-id.sh` | `codex/*` に他プロバイダ由来の message id を再送すると 400 → `msg` 始まりの id だけ再送する（upstream 0.23 の同等処理は chatgpt.com 直結時のみで、LiteLLM 経由には効かない） | `[fugu-msg-id] patched` |
 
-## state のバックアップ / 復元（volume 対比）
+**アンカーが外れても init を落とさず無言で skip する**（`anchor not found ... skipping`）。特に fugu-gate が外れると LINE グループの全発言に反応し始めるので、**版を上げたら必ず先に下の手順で確認する**。
 
-blank state から始めるため、過去の volume は**削除せず温存**してある。compose の volume を張り替えれば丸ごと戻せる:
+## image の更新手順
 
-- **`fugu-data`** — 今の blank state（本 compose が使う）。
-- **`fugu_fugu-data`** — 最小リビルド ＋ `fugu` profile（モデル設定済み）。
-- **`chat_hermes-data`** — 一番古い全部入り（複数モデル custom_providers / LINE・Discord 稼働済み / persona）。
+```bash
+docker pull nousresearch/hermes-agent:latest
+docker inspect nousresearch/hermes-agent:latest --format '{{index .RepoDigests 0}}'
+docker run --rm --entrypoint '' nousresearch/hermes-agent:latest hermes --version
 
-退避テキスト（旧 config / creds / persona / NOTES）は `memos/`（gitignore）。
+# 1) recreate 前に、新 image でパッチが当たるか throwaway コンテナで確認（3つとも "patched" になること）
+#    マウント先は /init 以外に（/init は image 内の既存ファイル）
+docker run --rm --entrypoint '' -v $PWD/init:/fuguinit:ro nousresearch/hermes-agent@sha256:<new> \
+  sh -c 'for f in /fuguinit/*.sh; do sh $f; done'
+
+# 2) volume を退避（止めてから）
+docker compose stop fugu
+docker run --rm -v fugu-data:/opt/data:ro -v ~/back/fugu-backups:/out debian:stable-slim \
+  tar czf /out/fugu-data-<旧版>-$(date +%Y%m%d-%H%M).tgz -C /opt/data .
+
+# 3) docker-compose.yml の digest とコメントの版を差し替えて recreate
+docker compose up -d fugu
+docker logs fugu 2>&1 | grep -E 'config-migrate|fugu-|connected'
+```
+
+config schema は起動時に自動マイグレートされる（Hermes 自身が `/opt/data/backups/config/` に退避を取る）。`latest` / `main` は動くタグなので必ず digest でピンする。
 
 ## 実装メモ（ハマりどころ）
 
-- image は **v0.18.2 pin**（`nousresearch/hermes-agent@sha256:794f7978…`）。**0.16 は `custom:<name>` 複数モデル非対応**。更新は `docker pull …:latest` → `docker inspect … '{{index .RepoDigests 0}}'` → digest 差し替え → recreate →（版が上がれば）`hermes config migrate`。
 - 優先順位は **CLI 引数 > config.yaml > env > 既定**。config が env を上書きするので、モデル指定は config 側で行う。
-- `/opt/data/*` を root docker exec で書くと root 所有ファイルができてエージェントが権限で死ぬ（`SOUL.md` 444 で gateway 落ちた事例あり）。触るなら `-u 10000:10000`。
+- `/opt/data/*` を root で `docker exec` して書くと root 所有ファイルができてエージェントが権限で死ぬ（`SOUL.md` 444 で gateway 落ちた事例あり）。触るなら `-u 10000:10000`。
+- **0.23 以降、本体は `session_reset`（idle/daily の会話リセット）を読まない**。config に `mode: both` が残っているが効いておらず、会話は `/new` `/reset` でしか切れない。戻すにはカタログの community プラグイン `hermes-session-reset-policy` が要る（未導入）。
+- エラーは volume 内 `/opt/data/logs/errors.log`、全体は `gateway.log` / `agent.log`。

@@ -7,13 +7,15 @@
 # model, so the agent uses the LiteLLM endpoint (provider `openai-api` is the one
 # that actually sends OPENAI_API_KEY; `custom` does NOT):
 #
-#   docker exec fugu hermes config set model.provider openai-api
-#   docker exec fugu hermes config set model.default  qwen3.5-122b-custom
+#   docker exec -u 10000:10000 fugu hermes config set model.provider openai-api
+#   docker exec -u 10000:10000 fugu hermes config set model.default  <model>
 #
-# i.e. the model block ends up as:
+# e.g. the model block as of 2026-11 (codex/* via LiteLLM needs the Responses API):
 model:
-  default: qwen3.5-122b-custom      # or kimi-k2.6 / claude-opus-4-6 / claude-sonnet-4-6
+  default: codex/gpt-5.6-luna       # any id from LiteLLM's /v1/models
   provider: openai-api              # uses OPENAI_BASE_URL + OPENAI_API_KEY from env
+  base_url: http://10.105.2.2:4000/v1
+  api_mode: codex_responses         # only for codex/*; omit for chat-completions models
 
 # Switch models at runtime from the dashboard, or:
 #   hermes --provider openai-api -m <model>          (per-invocation)

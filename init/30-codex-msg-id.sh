@@ -14,19 +14,19 @@
 # container init (always exits 0; no-ops if already applied or if the anchor is
 # missing after an image update).
 python3 - <<'PY' || true
+import re
 import sys
 
 PATH = "/opt/hermes/agent/codex_responses_adapter.py"
 MARKER = "[fugu-msg-id]"
-ANCHOR = (
-    "    keep_id = not is_github_responses and _nonblank(item_id) "
-    "and len(item_id.strip()) <= _MAX_RESPONSES_ITEM_ID_LENGTH\n"
-)
-PATCHED = (
-    "    keep_id = not is_github_responses and _nonblank(item_id) "
-    "and len(item_id.strip()) <= _MAX_RESPONSES_ITEM_ID_LENGTH "
-    "and item_id.strip().startswith(\"msg\")  # [fugu-msg-id]\n"
-)
+# The `keep_id = ...` line itself changes between releases (0.21.x:
+# `not is_github_responses and ...`, 0.23.x: `not drop_replay_item_ids and ...`),
+# so match it by shape: the one line assigning keep_id with the length cap.
+# 0.23.x does drop non-"msg" ids itself, but only when the issuer is
+# `codex_backend` (direct chatgpt.com). fugu reaches codex through LiteLLM, which
+# classifies as `other:<url>`, so the upstream guard never fires for us.
+ANCHOR = re.compile(r"^(    keep_id = [^\n]*_MAX_RESPONSES_ITEM_ID_LENGTH)$", re.M)
+SUFFIX = " and item_id.strip().startswith(\"msg\")  # [fugu-msg-id]"
 
 try:
     src = open(PATH, encoding="utf-8").read()
@@ -38,12 +38,12 @@ if MARKER in src:
     print("[fugu-msg-id] already applied", flush=True)
     sys.exit(0)
 
-if src.count(ANCHOR) != 1:
+if len(ANCHOR.findall(src)) != 1:
     print("[fugu-msg-id] anchor not found (image updated?), skipping", flush=True)
     sys.exit(0)
 
 try:
-    open(PATH, "w", encoding="utf-8").write(src.replace(ANCHOR, PATCHED))
+    open(PATH, "w", encoding="utf-8").write(ANCHOR.sub(lambda m: m.group(1) + SUFFIX, src))
 except OSError as e:
     print("[fugu-msg-id] write failed:", e, flush=True)
     sys.exit(0)

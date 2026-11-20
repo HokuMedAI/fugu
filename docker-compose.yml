@@ -1,13 +1,13 @@
 services:
-  # fugu — Nous Research Hermes Agent (v2026.9.14, pinned by digest).
+  # fugu — Nous Research Hermes Agent (v2026.9.24 = v0.23.3, pinned by digest).
   #
   # Blank state by design: Docker injects ONLY (1) the model API endpoint (the chat
-  # stack's LiteLLM, on the host at :4000) and (2) the LINE / Discord platform
-  # creds — all via env. Persona, memory, skills, profile and which platforms are
+  # stack's LiteLLM gateway at 10.105.2.2:4000) and (2) the LINE / Discord platform
+  # creds — all via env. Persona, memory, skills, cron and which platforms are
   # enabled are configured at runtime in the dashboard and persist in the volume,
-  # NOT in this repo. See memos/NOTES.md for the previous full setup.
+  # NOT in this repo. Update procedure: README.md.
   fugu:
-    image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:99641e57ec762c59e54cb44aa6746b7fc68c18b3c5ddb088af54234c613d9294}
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent@sha256:3e9fe4c6ef36490f43aa0d0d80f9df64e9c92a576eee3042f1a97c8813c05355}
     pull_policy: missing
     container_name: fugu
     # 0.18.2+: messaging gateway (LINE webhook / Discord) is separate from the
@@ -39,15 +39,13 @@ services:
       - LINE_HOME_CHANNEL=${LINE_HOME_CHANNEL:-}
       # --- Discord ---
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN:-}
-      # Empty DISCORD_ALLOWED_USERS denies ALL incoming messages (0.18.2). Open it
-      # up (the built-in replacement for the old discord-open-gate cont-init patch)
-      # or restrict via DISCORD_ALLOWED_USERS/ROLES/CHANNELS.
+      # Empty DISCORD_ALLOWED_USERS denies ALL incoming messages. Open it up, or
+      # restrict via DISCORD_ALLOWED_USERS/ROLES/CHANNELS.
       - DISCORD_ALLOW_ALL_USERS=${DISCORD_ALLOW_ALL_USERS:-}
       - DISCORD_ALLOWED_USERS=${DISCORD_ALLOWED_USERS:-}
       - DISCORD_HOME_CHANNEL=${DISCORD_HOME_CHANNEL:-}
       # Channels that respond to EVERY message (no @mention needed). Comma-separated
-      # channel IDs, or "*" for all. 0.18.2-native replacement for the old
-      # discord-open-gate cont-init patch.
+      # channel IDs, or "*" for all.
       - DISCORD_FREE_RESPONSE_CHANNELS=${DISCORD_FREE_RESPONSE_CHANNELS:-}
     volumes:
       - fugu-data:/opt/data
@@ -69,8 +67,7 @@ services:
     restart: always
 
 volumes:
-  # Fresh blank state. Previous volumes are kept for comparison / rollback:
-  #   chat_hermes-data   — original full state (multi-model, LINE+Discord live)
-  #   fugu_fugu-data     — the minimal rebuild + fugu profile
+  # All runtime state. Back it up before an image update (README.md);
+  # tarballs live in ~/back/fugu-backups/ on the host.
   fugu-data:
     name: fugu-data

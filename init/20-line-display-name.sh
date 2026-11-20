@@ -28,16 +28,10 @@ CACHE = (
     "_FUGU_NAME_CACHE: Dict[str, Any] = {}\n\n"
 )
 
-METHOD_ANCHOR = """    async def get_bot_user_id(self) -> Optional[str]:
-        \"\"\"Fetch this channel's own userId so we can filter self-messages.\"\"\"
-        import aiohttp  # noqa: F401 — ImportError must escape the swallow-all below
-        try:
-            async with self._session(10.0) as session:
-                async with session.get(LINE_BOT_INFO_URL, headers=self._headers) as resp:
-                    return None if resp.status >= 400 else (await resp.json()).get("userId")
-        except Exception:
-            return None
-"""
+# Insert the new method right BEFORE get_bot_user_id. Anchoring on the def line
+# only (not its body) survives cosmetic churn: 0.23.x dropped the `# noqa`
+# comment on its `import aiohttp`, which broke the old whole-body anchor.
+METHOD_ANCHOR = "    async def get_bot_user_id(self) -> Optional[str]:\n"
 METHOD = '''
     async def member_display_name(self, user_id: str, chat_id: str, chat_type: str) -> Optional[str]:
         """[fugu-name] Resolve a LINE userId to a human display name.
@@ -97,7 +91,7 @@ for label, anchor in (("cache", CACHE_ANCHOR), ("method", METHOD_ANCHOR), ("call
         sys.exit(0)
 
 src = src.replace(CACHE_ANCHOR, CACHE + CACHE_ANCHOR, 1)
-src = src.replace(METHOD_ANCHOR, METHOD_ANCHOR + METHOD, 1)
+src = src.replace(METHOD_ANCHOR, METHOD.lstrip("\n") + "\n" + METHOD_ANCHOR, 1)
 src = src.replace(CALL_ANCHOR, CALL, 1)
 
 try:

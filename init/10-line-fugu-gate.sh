@@ -16,7 +16,11 @@ import sys
 
 PATH = "/opt/hermes/plugins/platforms/line/adapter.py"
 MARKER = "[fugu-gate]"
-ANCHOR = "    async def _handle_message_event(self, event: Dict[str, Any]) -> None:\n"
+# 0.21.x annotates `Dict[str, Any]`, 0.23.x `dict[str, Any]` — accept either.
+ANCHORS = (
+    "    async def _handle_message_event(self, event: dict[str, Any]) -> None:\n",
+    "    async def _handle_message_event(self, event: Dict[str, Any]) -> None:\n",
+)
 GATE = (
     '        # [fugu-gate] groups/rooms: only respond to TEXT containing "ふぐ";\n'
     '        # ignore everything else (other text, stickers, media). DMs unaffected.\n'
@@ -38,12 +42,12 @@ if MARKER in src:
     print("[fugu-gate] already applied", flush=True)
     sys.exit(0)
 
-i = src.find(ANCHOR)
-if i == -1:
+ANCHOR = next((a for a in ANCHORS if src.count(a) == 1), None)
+if ANCHOR is None:
     print("[fugu-gate] anchor not found (image changed?), skipping", flush=True)
     sys.exit(0)
 
-at = i + len(ANCHOR)
+at = src.find(ANCHOR) + len(ANCHOR)
 open(PATH, "w", encoding="utf-8").write(src[:at] + GATE + src[at:])
 print("[fugu-gate] patched", flush=True)
 PY
