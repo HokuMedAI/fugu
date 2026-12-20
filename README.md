@@ -36,6 +36,7 @@ docker exec -u 10000:10000 fugu hermes config set model.default  <model>
 docker exec -u 10000:10000 fugu hermes -z "自己紹介して" --yolo --cli   # 動作確認
 
 skills/schedule/deploy.sh && skills/member-persona/deploy.sh   # 自作スキル（cron は各 README）
+skills/gw-image/deploy.sh                                      # 画像生成（gw の codex/* を使うプラグイン）
 ```
 
 profile は `default` だけで運用している（`fugu` profile は作らない）。

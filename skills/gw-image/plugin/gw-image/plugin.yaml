@@ -1,0 +1,5 @@
+name: gw-image
+version: 1.0.0
+description: "image_generate のバックエンド。prism-gw の codex/*（ChatGPT サブスク枠）を /v1/responses + image_generation ツールで呼ぶ。"
+author: prism
+kind: backend
