@@ -4,7 +4,8 @@ Hermes の `image_generate` ツールのバックエンド。会話と同じ gw�
 （ChatGPT サブスク枠）を呼ぶので、**ふぐ側で Codex にログインする必要は無い**。参照画像を渡せば編集もできる。
 
 ```bash
-./deploy.sh     # volume に配置・有効化・image_gen.provider を設定（べき等）
+./deploy.sh     # volume に配置・有効化・image_gen.provider と tool_search.defer を設定（べき等）
+docker compose restart fugu   # 続いている会話にもツールを見せる
 ```
 
 - 呼び方は `/v1/responses` + `image_generation` ツール + `stream: true`。gw は `/v1/images/generations` に対応していない。

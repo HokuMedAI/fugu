@@ -98,4 +98,5 @@ config schema は起動時に自動マイグレートされる（Hermes 自身�
 - 優先順位は **CLI 引数 > config.yaml > env > 既定**。config が env を上書きするので、モデル指定は config 側で行う。
 - `/opt/data/*` を root で `docker exec` して書くと root 所有ファイルができてエージェントが権限で死ぬ（`SOUL.md` 444 で gateway 落ちた事例あり）。触るなら `-u 10000:10000`。
 - **0.23 以降、本体は `session_reset`（idle/daily の会話リセット）を読まない**。config に `mode: both` が残っているが効いておらず、会話は `/new` `/reset` でしか切れない。戻すにはカタログの community プラグイン `hermes-session-reset-policy` が要る（未導入）。
+- gw 経由の Claude は、`max_tokens` を送らないと**出力が 4096 トークンで切れる**。会話圧縮の要約が毎回失敗するので、`auxiliary.compression.extra_body` に `max_tokens: 16000` を入れてある（fresh volume では `hermes config set auxiliary.compression.extra_body '{"max_tokens": 16000}'`）。
 - エラーは volume 内 `/opt/data/logs/errors.log`、全体は `gateway.log` / `agent.log`。
