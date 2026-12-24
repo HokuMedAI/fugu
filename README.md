@@ -37,6 +37,7 @@ docker exec -u 10000:10000 fugu hermes -z "自己紹介して" --yolo --cli   # 
 
 skills/schedule/deploy.sh && skills/member-persona/deploy.sh   # 自作スキル（cron は各 README）
 skills/gw-image/deploy.sh                                      # 画像生成（gw の codex/* を使うプラグイン）
+skills/discord-emoji/deploy.sh                                 # Discord のカスタム絵文字の登録・削除
 ```
 
 profile は `default` だけで運用している（`fugu` profile は作らない）。
